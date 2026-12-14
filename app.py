@@ -1,4 +1,4 @@
-t"""Streamlit UI for Namana: Everyday Voice Assistant."""
+"""Streamlit UI for Namana: Everyday Voice Assistant."""
 
 from __future__ import annotations
 
@@ -25,6 +25,14 @@ storage: NamanaStorage = st.session_state.storage
 st.title("Namana — Everyday Voice Assistant")
 st.caption("Speak or type naturally. Namana repeats what it understood and asks for confirmation before acting.")
 
+col_lang, col_lat, col_lon = st.columns([1, 1, 1])
+with col_lang:
+    voice_lang = st.selectbox("Voice Language", ["en-US", "fr-FR"], index=0)
+with col_lat:
+    user_lat = st.number_input("Latitude", value=-18.908444, format="%.6f")
+with col_lon:
+    user_lon = st.number_input("Longitude", value=47.476434, format="%.6f")
+
 col_chat, col_data = st.columns([3, 2])
 
 with col_chat:
@@ -33,10 +41,10 @@ with col_chat:
     # Voice input
     audio_file = st.audio_input("Speak your request") if hasattr(st, "audio_input") else None
     if audio_file is not None:
-        transcript = transcribe_audio_bytes(audio_file.getvalue())
+        transcript = transcribe_audio_bytes(audio_file.getvalue(), language=voice_lang)
         if transcript:
             st.info(f"Heard: {transcript}")
-            reply = assistant.handle_message(transcript)
+            reply = assistant.handle_message(transcript, lat=user_lat, lon=user_lon)
             st.session_state.messages.append(("user", transcript))
             st.session_state.messages.append(("assistant", reply.text))
         else:
@@ -45,7 +53,7 @@ with col_chat:
     # Text input
     user_input = st.chat_input("Ask Namana (e.g., 'Remind me to call mom tomorrow at 6 p.m.')")
     if user_input:
-        reply = assistant.handle_message(user_input)
+        reply = assistant.handle_message(user_input, lat=user_lat, lon=user_lon)
         st.session_state.messages.append(("user", user_input))
         st.session_state.messages.append(("assistant", reply.text))
 
@@ -69,9 +77,10 @@ with col_chat:
 
     # Speak last assistant reply
     if st.session_state.messages and st.session_state.messages[-1][0] == "assistant":
-        audio_bytes = synthesize_speech(st.session_state.messages[-1][1])
+        tts_lang = "fr" if voice_lang.startswith("fr") else "en"
+        audio_bytes = synthesize_speech(st.session_state.messages[-1][1], lang=tts_lang)
         if audio_bytes:
-            st.audio(audio_bytes, format="audio/mp3")
+            st.audio(audio_bytes, format="audio/mp3", autoplay=True)
 
 with col_data:
     st.subheader("Saved Data")

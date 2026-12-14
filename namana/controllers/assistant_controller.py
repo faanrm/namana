@@ -43,8 +43,8 @@ class NamanaAssistant:
             return AssistantReply(text="I didn't catch that. Could you please repeat?")
 
         cleaned = re.sub(r"^(?:hey|ok|okay|bonjour|salut)?\s*namana[\s,!.:;-]*", "", cleaned, flags=re.IGNORECASE).strip()
-        if not cleaned:
-            return AssistantReply(text="At your service. I am Namana. How can I help you today?")
+        if not cleaned or cleaned.lower() in {"start", "wake up", "hello", "hi"}:
+            return AssistantReply(text="What can I do for you?")
 
         lowered = cleaned.lower().strip(".,!? ")
 

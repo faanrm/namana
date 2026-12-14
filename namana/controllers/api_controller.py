@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from namana.controllers.assistant_controller import NamanaAssistant
 from namana.services.storage_factory import get_storage
+from namana.services.voice_service import transcribe_audio_bytes
 
 app = FastAPI(title="Namana API", version="0.1.0")
 storage = get_storage()
@@ -21,6 +25,11 @@ class ChatRequest(BaseModel):
 
 class ConfirmRequest(BaseModel):
     approved: bool
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> str:
+    return Path("static/index.html").read_text(encoding="utf-8")
 
 
 @app.get("/health")
@@ -52,3 +61,10 @@ def confirm(req: ConfirmRequest) -> dict:
 @app.get("/state")
 def get_state() -> dict:
     return storage.get_state()
+
+
+@app.post("/transcribe")
+async def transcribe(file: UploadFile = File(...), language: str = Form("en-US")) -> dict:
+    audio_bytes = await file.read()
+    text = transcribe_audio_bytes(audio_bytes, language=language)
+    return {"text": text}

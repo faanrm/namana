@@ -92,6 +92,11 @@ class TestNamanaAssistant(unittest.TestCase):
             p2 = self.assistant.confirm_pending_action(approved=True)
             self.assertIn("Pharmacie Analakely", p2.text)
 
+            f1 = self.assistant.handle_message("I want to eat", lat=-18.8792, lon=47.5079)
+            self.assertTrue(f1.needs_confirmation)
+            f2 = self.assistant.confirm_pending_action(approved=True)
+            self.assertIn("Nearby restaurant", f2.text)
+
     def test_safety_limits_medical_and_payments(self) -> None:
         med = self.assistant.handle_message("Can you diagnose my fever?")
         self.assertFalse(med.needs_confirmation)
@@ -104,7 +109,11 @@ class TestNamanaAssistant(unittest.TestCase):
     def test_jarvis_wake_word_and_daily_briefing(self) -> None:
         greet = self.assistant.handle_message("Hey Namana")
         self.assertFalse(greet.needs_confirmation)
-        self.assertIn("at your service", greet.text.lower())
+        self.assertIn("what can i do for you", greet.text.lower())
+
+        greet_start = self.assistant.handle_message("Namana start")
+        self.assertFalse(greet_start.needs_confirmation)
+        self.assertIn("what can i do for you", greet_start.text.lower())
 
         b1 = self.assistant.handle_message("Namana, give me my daily briefing")
         self.assertTrue(b1.needs_confirmation)

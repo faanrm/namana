@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Namana — Voice & GPS Assistant</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #f8fafc; }
+    h1 { margin-bottom: 0.25rem; }
+    .status { font-size: 0.9rem; color: #94a3b8; margin-bottom: 1rem; }
+    .controls { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    button { padding: 0.6rem 1rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    #micBtn { background: #3b82f6; color: white; }
+    #micBtn.listening { background: #ef4444; }
+    #approveBtn { background: #22c55e; color: white; }
+    #cancelBtn { background: #ef4444; color: white; }
+    input[type="text"] { flex: 1; padding: 0.6rem; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: white; }
+    #chat { background: #1e293b; border-radius: 10px; padding: 1rem; min-height: 260px; max-height: 420px; overflow-y: auto; margin-bottom: 1rem; }
+    .msg { margin-bottom: 0.75rem; line-height: 1.4; }
+    .user { color: #93c5fd; }
+    .bot { color: #86efac; }
+    #confirmBox { display: none; background: #334155; padding: 0.75rem; border-radius: 8px; margin-bottom: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Namana</h1>
+  <div class="status" id="gpsStatus">Requesting device location...</div>
+
+  <div id="chat"></div>
+
+  <div id="confirmBox">
+    <div id="confirmText" style="margin-bottom: 0.5rem;"></div>
+    <button id="approveBtn">Approve</button>
+    <button id="cancelBtn">Cancel</button>
+  </div>
+
+  <div class="controls">
+    <button id="micBtn">Speak</button>
+    <select id="langSelect">
+      <option value="en-US">en-US</option>
+      <option value="fr-FR">fr-FR</option>
+    </select>
+    <input type="text" id="textInput" placeholder="Or type your request..." />
+    <button id="sendBtn" style="background:#475569;color:white;">Send</button>
+  </div>
+
+  <script>
+    let userLat = null;
+    let userLon = null;
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          userLat = pos.coords.latitude;
+          userLon = pos.coords.longitude;
+          document.getElementById("gpsStatus").textContent =
+            `GPS active: ${userLat.toFixed(5)}, ${userLon.toFixed(5)}`;
+        },
+        (err) => {
+          document.getElementById("gpsStatus").textContent =
+            `GPS unavailable (${err.message}). Location features will ask for coordinates.`;
+        }
+      );
+    }
+
+    function addMsg(role, text) {
+      const chat = document.getElementById("chat");
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      div.textContent = (role === "user" ? "You: " : "Namana: ") + text;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function speak(text) {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = document.getElementById("langSelect").value;
+      window.speechSynthesis.speak(utter);
+    }
+
+    async function sendText(text) {
+      if (!text.trim()) return;
+      addMsg("user", text);
+      const res = await fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, lat: userLat, lon: userLon }),
+      });
+      const data = await res.json();
+      addMsg("bot", data.text);
+      speak(data.text);
+      const box = document.getElementById("confirmBox");
+      if (data.needs_confirmation) {
+        document.getElementById("confirmText").textContent = data.pending_summary || data.text;
+        box.style.display = "block";
+      } else {
+        box.style.display = "none";
+      }
+    }
+
+    async function sendConfirm(approved) {
+      const res = await fetch("/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approved }),
+      });
+      const data = await res.json();
+      document.getElementById("confirmBox").style.display = "none";
+      addMsg("bot", data.text);
+      speak(data.text);
+    }
+
+    document.getElementById("approveBtn").onclick = () => sendConfirm(true);
+    document.getElementById("cancelBtn").onclick = () => sendConfirm(false);
+    document.getElementById("sendBtn").onclick = () => {
+      const inp = document.getElementById("textInput");
+      sendText(inp.value);
+      inp.value = "";
+    };
+    document.getElementById("textInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("sendBtn").click();
+    });
+
+    const micBtn = document.getElementById("micBtn");
+    let mediaRecorder = null;
+    let audioChunks = [];
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      micBtn.textContent = "Mic unsupported";
+      micBtn.disabled = true;
+    } else {
+      micBtn.onclick = async () => {
+        if (mediaRecorder && mediaRecorder.state === "recording") {
+          mediaRecorder.stop();
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) audioChunks.push(e.data);
+          };
+          mediaRecorder.onstop = async () => {
+            stream.getTracks().forEach((t) => t.stop());
+            micBtn.classList.remove("listening");
+            micBtn.textContent = "Speak";
+            const blob = new Blob(audioChunks, { type: "audio/webm" });
+            const form = new FormData();
+            form.append("file", blob, "recording.webm");
+            form.append("language", document.getElementById("langSelect").value);
+            const res = await fetch("/transcribe", { method: "POST", body: form });
+            const data = await res.json();
+            if (data.text) {
+              sendText(data.text);
+            } else {
+              addMsg("bot", "Could not transcribe audio.");
+            }
+          };
+          mediaRecorder.start();
+          micBtn.classList.add("listening");
+          micBtn.textContent = "Stop";
+        } catch (err) {
+          addMsg("bot", "Mic error: " + err.message);
+        }
+      };
+    }
+  </script>
+</body>
+</html>

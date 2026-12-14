@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -14,7 +15,7 @@ OSM_CATEGORY_TAGS: dict[str, str] = {
     "hospital": '["amenity"~"hospital|clinic"]',
     "bakery": '["shop"="bakery"]',
     "bank": '["amenity"="bank"]',
-    "restaurant": '["amenity"="restaurant"]',
+    "restaurant": '["amenity"~"restaurant|fast_food|cafe"]',
 }
 
 CATEGORY_ALIASES: dict[str, str] = {
@@ -26,6 +27,10 @@ CATEGORY_ALIASES: dict[str, str] = {
     "clinic": "hospital",
     "doctor": "hospital",
     "bread": "bakery",
+    "food": "restaurant",
+    "eat": "restaurant",
+    "lunch": "restaurant",
+    "dinner": "restaurant",
 }
 
 
@@ -43,7 +48,7 @@ def find_nearby_places(
     category: str,
     lat: float | None = None,
     lon: float | None = None,
-    radius_m: int = 1500,
+    radius_m: int = 15000,
 ) -> dict[str, Any]:
     """Find real nearby places around the user's GPS position."""
     if lat is None or lon is None:
@@ -63,7 +68,7 @@ def find_nearby_places(
             "data": [],
         }
 
-    query = f"[out:json][timeout:10];node{osm_filter}(around:{radius_m},{lat},{lon});out body 5;"
+    query = f"[out:json][timeout:10];nwr{osm_filter}(around:{radius_m},{lat},{lon});out center 10;"
     data = urllib.parse.urlencode({"data": query}).encode("utf-8")
     try:
         req = urllib.request.Request("https://overpass-api.de/api/interpreter", data=data, method="POST")
@@ -75,10 +80,16 @@ def find_nearby_places(
         for el in elements:
             tags = el.get("tags", {})
             name = tags.get("name", f"Unnamed {cat}")
-            dist = _haversine_m(lat, lon, el["lat"], el["lon"])
-            places.append({"name": name, "distance_m": dist, "lat": el["lat"], "lon": el["lon"]})
+            el_lat = el.get("lat") or el.get("center", {}).get("lat")
+            el_lon = el.get("lon") or el.get("center", {}).get("lon")
+            if el_lat is None or el_lon is None:
+                continue
+            dist = _haversine_m(lat, lon, el_lat, el_lon)
+            places.append({"name": name, "distance_m": dist, "lat": el_lat, "lon": el_lon})
 
         places.sort(key=lambda p: p["distance_m"])
+        if not places:
+            places = _search_nominatim(cat, lat, lon)
         if not places:
             return {
                 "status": "not_found",
@@ -98,3 +109,26 @@ def find_nearby_places(
             "message": f"Could not query nearby {cat} for your position: {exc}",
             "data": [],
         }
+
+
+def _search_nominatim(category: str, lat: float, lon: float) -> list[dict[str, Any]]:
+    """Fallback to OpenStreetMap Nominatim search around (lat, lon)."""
+    delta = 0.08
+    viewbox = f"{lon - delta},{lat + delta},{lon + delta},{lat - delta}"
+    url = (
+        f"https://nominatim.openstreetmap.org/search?q={urllib.parse.quote(category)}"
+        f"&format=json&limit=5&bounded=1&viewbox={viewbox}"
+    )
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "NamanaAssistant/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            items = json.loads(resp.read().decode("utf-8"))
+        results = []
+        for item in items:
+            ilat, ilon = float(item["lat"]), float(item["lon"])
+            name = item.get("display_name", category).split(",")[0]
+            results.append({"name": name, "distance_m": _haversine_m(lat, lon, ilat, ilon), "lat": ilat, "lon": ilon})
+        results.sort(key=lambda p: p["distance_m"])
+        return results
+    except Exception:
+        return []

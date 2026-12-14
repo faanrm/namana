@@ -239,7 +239,9 @@ def _parse_locally(user_text: str) -> tuple[str, dict[str, Any], str] | None:
         day = "tomorrow" if "tomorrow" in lower else ("weekend" if "weekend" in lower else "today")
         return "get_weather_forecast", {"day": day}, f"Check weather forecast for {day}"
 
-    if any(w in lower for w in ("nearest", "nearby", "pharmacy", "grocery", "hospital", "bakery", "supermarket")):
+    if any(w in lower for w in ("nearest", "nearby", "pharmacy", "grocery", "hospital", "bakery", "supermarket", "restaurant", "food", "eat", "hungry")):
+        if any(w in lower for w in ("restaurant", "food", "eat", "hungry")):
+            return "find_nearby_places", {"category": "restaurant"}, "Find nearby restaurants or food"
         for cat in ("pharmacy", "grocery", "supermarket", "hospital", "bakery"):
             if cat in lower:
                 return "find_nearby_places", {"category": cat}, f"Find nearby {cat}"
