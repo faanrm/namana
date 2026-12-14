@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: namana-postgres
+    environment:
+      POSTGRES_USER: namana
+      POSTGRES_PASSWORD: namana_password
+      POSTGRES_DB: namana
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U namana -d namana"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  namana-api:
+    build: .
+    container_name: namana-api
+    command: uvicorn api:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://namana:namana_password@postgres:5432/namana
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  namana-ui:
+    build: .
+    container_name: namana-ui
+    command: streamlit run app.py --server.address 0.0.0.0 --server.port 8501
+    ports:
+      - "8501:8501"
+    environment:
+      DATABASE_URL: postgresql://namana:namana_password@postgres:5432/namana
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
