@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <title>Namana</title>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">Namana</div>
+      <select id="langSelect" aria-label="Language">
+        <option value="en-US">EN</option>
+        <option value="fr-FR">FR</option>
+      </select>
+    </header>
+
+    <div class="gps-bar" id="gpsStatus">Locating device...</div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="chatPanel">Assistant</button>
+      <button class="tab-btn" data-tab="dataPanel">Saved</button>
+    </div>
+
+    <div id="chatPanel" class="panel active" role="log" aria-live="polite">
+      <div class="msg bot">Hello. I am Namana. Tap anywhere or press Speak to talk.</div>
+    </div>
+
+    <div id="dataPanel" class="panel">
+      <div class="list-section">
+        <div class="list-title">Reminders</div>
+        <div id="remindersList" class="empty">None</div>
+      </div>
+      <div class="list-section">
+        <div class="list-title">Shopping List</div>
+        <div id="shoppingList" class="empty">None</div>
+      </div>
+      <div class="list-section">
+        <div class="list-title">Save Object Photo</div>
+        <div class="obj-form">
+          <input type="text" class="text-input" id="objNameInput" placeholder="Object name (e.g. Keys)" />
+          <input type="text" class="text-input" id="objLocInput" placeholder="Where is it? (e.g. Kitchen table)" />
+          <input type="file" id="objPhotoInput" accept="image/*" capture="environment" />
+          <button class="btn btn-primary" id="saveObjBtn">Save Object</button>
+        </div>
+      </div>
+      <div class="list-section">
+        <div class="list-title">Saved Objects</div>
+        <div id="objectsList" class="empty">None</div>
+      </div>
+      <div class="list-section">
+        <div class="list-title">Medications</div>
+        <div id="medsList" class="empty">None</div>
+      </div>
+    </div>
+
+    <div class="confirm-box" id="confirmBox">
+      <div class="confirm-text" id="confirmText"></div>
+      <div class="confirm-actions">
+        <button class="btn btn-primary" id="approveBtn">Approve</button>
+        <button class="btn btn-secondary" id="cancelBtn">Cancel</button>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="text-row">
+        <input type="text" class="text-input" id="textInput" placeholder="Type a message..." />
+        <button class="send-btn" id="sendBtn">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

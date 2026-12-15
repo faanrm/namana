@@ -115,13 +115,20 @@ class NamanaStorage:
     def list_shopping_items(self) -> list[dict[str, Any]]:
         return self._read()["shopping_list"]
 
-    def save_object_location(self, object_name: str, location: str) -> dict[str, Any]:
+    def save_object_location(
+        self,
+        object_name: str,
+        location: str,
+        image_url: str | None = None,
+    ) -> dict[str, Any]:
         data = self._read()
         normalized = object_name.strip().lower()
         now = _utc_now_iso()
         for entry in data["objects"]:
             if entry["object"].strip().lower() == normalized:
                 entry["location"] = location.strip()
+                if image_url is not None:
+                    entry["image_url"] = image_url
                 entry["updated_at"] = now
                 self._write(data)
                 return entry
@@ -130,11 +137,15 @@ class NamanaStorage:
             "id": len(data["objects"]) + 1,
             "object": object_name.strip(),
             "location": location.strip(),
+            "image_url": image_url,
             "updated_at": now,
         }
         data["objects"].append(record)
         self._write(data)
         return record
+
+    def list_objects(self) -> list[dict[str, Any]]:
+        return self._read()["objects"]
 
     def find_object(self, query: str) -> list[dict[str, Any]]:
         target = query.strip().lower()

@@ -49,9 +49,8 @@ class TestNamanaAssistant(unittest.TestCase):
         self.assistant.confirm_pending_action(approved=True)
 
         r2 = self.assistant.handle_message("Where are my keys?")
-        self.assertTrue(r2.needs_confirmation)
-        r3 = self.assistant.confirm_pending_action(approved=True)
-        self.assertIn("kitchen table", r3.text)
+        self.assertFalse(r2.needs_confirmation)
+        self.assertIn("kitchen table", r2.text)
 
     def test_weather_and_nearby_places_require_location_and_use_gps(self) -> None:
         # Without GPS coordinates, Namana asks for location instead of returning demo data

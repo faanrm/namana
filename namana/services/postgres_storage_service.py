@@ -44,8 +44,10 @@ class PostgresStorage:
             id SERIAL PRIMARY KEY,
             object_name TEXT UNIQUE NOT NULL,
             location TEXT NOT NULL,
+            image_url TEXT,
             updated_at TIMESTAMPTZ NOT NULL
         );
+        ALTER TABLE saved_objects ADD COLUMN IF NOT EXISTS image_url TEXT;
         CREATE TABLE IF NOT EXISTS medications (
             id SERIAL PRIMARY KEY,
             medicine TEXT NOT NULL,
@@ -163,35 +165,52 @@ class PostgresStorage:
                     for r in cur.fetchall()
                 ]
 
-    def save_object_location(self, object_name: str, location: str) -> dict[str, Any]:
+    def save_object_location(
+        self,
+        object_name: str,
+        location: str,
+        image_url: str | None = None,
+    ) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO saved_objects (object_name, location, updated_at)
-                    VALUES (%s, %s, %s)
-                    ON CONFLICT (object_name) DO UPDATE SET location = EXCLUDED.location, updated_at = EXCLUDED.updated_at
+                    INSERT INTO saved_objects (object_name, location, image_url, updated_at)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (object_name) DO UPDATE SET
+                        location = EXCLUDED.location,
+                        image_url = COALESCE(EXCLUDED.image_url, saved_objects.image_url),
+                        updated_at = EXCLUDED.updated_at
                     RETURNING id
                     """,
-                    (object_name.strip().lower(), location.strip(), now),
+                    (object_name.strip().lower(), location.strip(), image_url, now),
                 )
                 oid = cur.fetchone()[0]
             conn.commit()
-        return {"id": oid, "object": object_name.strip(), "location": location.strip(), "updated_at": now.isoformat()}
+        return {
+            "id": oid,
+            "object": object_name.strip(),
+            "location": location.strip(),
+            "image_url": image_url,
+            "updated_at": now.isoformat(),
+        }
 
     def find_object(self, query: str) -> list[dict[str, Any]]:
         target = f"%{query.strip().lower()}%"
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT id, object_name, location, updated_at FROM saved_objects WHERE LOWER(object_name) LIKE %s ORDER BY id",
+                    "SELECT id, object_name, location, image_url, updated_at FROM saved_objects WHERE LOWER(object_name) LIKE %s ORDER BY id",
                     (target,),
                 )
                 return [
-                    {"id": r[0], "object": r[1], "location": r[2], "updated_at": r[3].isoformat()}
+                    {"id": r[0], "object": r[1], "location": r[2], "image_url": r[3], "updated_at": r[4].isoformat()}
                     for r in cur.fetchall()
                 ]
+
+    def list_objects(self) -> list[dict[str, Any]]:
+        return self.find_object("")
 
     def add_medication(self, medicine: str, schedule: str) -> dict[str, Any]:
         now = datetime.now(timezone.utc)

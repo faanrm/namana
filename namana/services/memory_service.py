@@ -61,17 +61,27 @@ def save_object(storage: NamanaStorage, object_name: str, location: str) -> dict
 
 def find_saved_object(storage: NamanaStorage, object_name: str) -> dict[str, Any]:
     matches = storage.find_object(query=object_name)
-    if not matches:
+    if matches:
+        best = matches[0]
         return {
-            "status": "not_found",
-            "message": f"I don't have a saved location for '{object_name}'.",
-            "data": [],
+            "status": "ok",
+            "message": f"Your {best['object']} was last saved at: {best['location']}.",
+            "data": matches,
         }
-    best = matches[0]
+
+    all_objects = storage.list_objects()
+    if all_objects:
+        names = ", ".join(f"{o['object']} ({o['location']})" for o in all_objects)
+        return {
+            "status": "ok",
+            "message": f"I couldn't find '{object_name}', here are all your saved objects: {names}.",
+            "data": all_objects,
+        }
+
     return {
-        "status": "ok",
-        "message": f"Your {best['object']} was last saved at: {best['location']}.",
-        "data": matches,
+        "status": "not_found",
+        "message": f"I don't have any saved objects yet.",
+        "data": [],
     }
 
 

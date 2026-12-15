@@ -1,0 +1,8 @@
+{
+  "appId": "com.namana.assistant",
+  "appName": "Namana",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http"
+  }
+}

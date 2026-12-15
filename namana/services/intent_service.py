@@ -239,6 +239,22 @@ def _parse_locally(user_text: str) -> tuple[str, dict[str, Any], str] | None:
         day = "tomorrow" if "tomorrow" in lower else ("weekend" if "weekend" in lower else "today")
         return "get_weather_forecast", {"day": day}, f"Check weather forecast for {day}"
 
+    # Dinner / recipe: "help me prepare dinner" / "recipe for chicken" / "what can i cook"
+    if any(w in lower for w in ("recipe", "recette", "prepare dinner", "cook", "cuisiner", "dîner")):
+        m = re.search(r"(?:recipe for|recette (?:de|pour)|cook)\s+([a-zA-Z\s]+)", lower)
+        dish = m.group(1).strip(" ?.") if m and m.group(1).strip() not in ("dinner", "for dinner") else ""
+        return "suggest_recipe", {"query": dish}, f"Suggest a recipe{f' for {dish}' if dish else ''}"
+
+    # Current location: "where am i"
+    if any(p in lower for p in ("where am i", "my location", "my position", "où suis-je", "ma position")):
+        return "get_current_location", {}, "Find your current address"
+
+    # Itinerary / destination: "i want to go to Analakely" / "route to ..." / "take me to ..."
+    m = re.search(r"(?:i want to go to|go to|take me to|route to|directions to|itin[eé]raire (?:vers|pour))\s+(.+)", lower)
+    if m:
+        dest = m.group(1).strip(" ?.")
+        return "find_place_by_name", {"destination": dest}, f"Find route to '{dest}'"
+
     if any(w in lower for w in ("nearest", "nearby", "pharmacy", "grocery", "hospital", "bakery", "supermarket", "restaurant", "food", "eat", "hungry")):
         if any(w in lower for w in ("restaurant", "food", "eat", "hungry")):
             return "find_nearby_places", {"category": "restaurant"}, "Find nearby restaurants or food"

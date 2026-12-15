@@ -145,3 +145,52 @@ def _search_nominatim(category: str, lat: float, lon: float) -> list[dict[str, A
         return results
     except Exception:
         return []
+
+
+def get_current_location(lat: float | None = None, lon: float | None = None) -> dict[str, Any]:
+    """Reverse-geocode the user's GPS coordinates into a human-readable address."""
+    if lat is None or lon is None:
+        return {
+            "status": "missing_location",
+            "message": "I need your GPS location to tell you where you are.",
+        }
+    url = f"https://nominatim.openstreetmap.org/reverse?lat={lat}&lon={lon}&format=json"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "NamanaAssistant/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        address = payload.get("display_name") or f"{lat:.4f}, {lon:.4f}"
+        return {
+            "status": "ok",
+            "message": f"You are currently near: {address}.",
+            "data": {"lat": lat, "lon": lon, "address": address},
+        }
+    except Exception:
+        return {
+            "status": "ok",
+            "message": f"Your current GPS coordinates are {lat:.4f}, {lon:.4f}.",
+            "data": {"lat": lat, "lon": lon},
+        }
+
+
+def find_place_by_name(destination: str, lat: float | None = None, lon: float | None = None) -> dict[str, Any]:
+    """Find a specific destination by name so the map can draw an itinerary from the user's GPS."""
+    if lat is None or lon is None:
+        return {
+            "status": "missing_location",
+            "message": "I need your GPS location to calculate a route.",
+            "data": [],
+        }
+    places = _search_nominatim(destination, lat, lon)
+    if not places:
+        return {
+            "status": "not_found",
+            "message": f"I could not find '{destination}' near your location.",
+            "data": [],
+        }
+    best = places[0]
+    return {
+        "status": "ok",
+        "message": f"Found {best['name']} ({best['distance_m']} m away). Showing the route on the map.",
+        "data": places[:3],
+    }

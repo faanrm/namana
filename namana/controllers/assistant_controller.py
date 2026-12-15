@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import re
 from typing import Any
 
 from namana.models.schemas import AssistantReply, PendingAction
-from namana.services import care_service, document_service, memory_service, places_service, weather_service
+from namana.services import care_service, chat_service, document_service, memory_service, places_service, recipe_service, weather_service
 from namana.services.intent_service import check_safety_limits, parse_intent
 from namana.services.storage_factory import StorageBackend, get_storage
 
@@ -48,6 +49,31 @@ class NamanaAssistant:
 
         lowered = cleaned.lower().strip(".,!? ")
 
+        if any(phrase in lowered for phrase in ("thank you", "thank u", "thanks", "merci")):
+            return AssistantReply(text="You're welcome! Is there anything else I can help you with?")
+
+        if any(phrase in lowered for phrase in ("how are you", "ça va", "comment vas-tu")):
+            return AssistantReply(text="I am doing great, thank you! How can I make your day easier?")
+
+        if any(phrase in lowered for phrase in ("who are you", "what is your name", "qui es-tu")):
+            return AssistantReply(
+                text="I am Namana, your everyday voice friend. I can help you with reminders, nearby places and routes, weather, reading bills, and finding your saved objects."
+            )
+
+        if any(phrase in lowered for phrase in ("what time", "quelle heure")):
+            now = datetime.now().strftime("%H:%M")
+            return AssistantReply(text=f"It is currently {now}.")
+
+        if any(phrase in lowered for phrase in ("what day", "what date", "quel jour")):
+            today = datetime.now().strftime("%A, %B %d, %Y")
+            return AssistantReply(text=f"Today is {today}.")
+
+        if any(phrase in lowered for phrase in ("save object", "save an object", "save my object", "take a photo")):
+            return AssistantReply(
+                text="Opening the camera. Take a photo of your object.",
+                action_result={"open_camera": True, "object_name": "saved object"},
+            )
+
         if self.pending_action is not None:
             if lowered in AFFIRMATIVE_WORDS:
                 return self.confirm_pending_action(approved=True)
@@ -67,15 +93,24 @@ class NamanaAssistant:
 
         parsed = parse_intent(cleaned)
         if parsed is None:
-            msg = (
+            llm_reply = chat_service.answer_general_question(cleaned)
+            msg = llm_reply or (
                 "I'm not sure what you'd like me to do. You can ask me to set a reminder, "
                 "add to your shopping list, check the weather, find a nearby place, "
-                "or remember where you put an object."
+                "suggest a dinner recipe, or remember where you put an object."
             )
-            self.storage.log_history(cleaned, "unknown", msg, confirmed=False)
+            self.storage.log_history(cleaned, "general_chat" if llm_reply else "unknown", msg, confirmed=True if llm_reply else False)
             return AssistantReply(text=msg)
 
         intent, args, summary = parsed
+
+        # Instant real-time lookup for saved objects and recipes (no confirmation delay)
+        if intent in {"find_saved_object", "suggest_recipe"}:
+            result = self._execute_tool(intent, args)
+            msg = result.get("message", "Done.")
+            self.storage.log_history(cleaned, intent, msg, confirmed=True)
+            return AssistantReply(text=msg, needs_confirmation=False, action_result=result)
+
         self.pending_action = PendingAction(
             intent=intent,
             args=args,
@@ -120,6 +155,10 @@ class NamanaAssistant:
             return weather_service.get_weather_forecast(lat=self.user_lat, lon=self.user_lon, **args)
         if intent == "find_nearby_places":
             return places_service.find_nearby_places(lat=self.user_lat, lon=self.user_lon, **args)
+        if intent == "get_current_location":
+            return places_service.get_current_location(lat=self.user_lat, lon=self.user_lon)
+        if intent == "find_place_by_name":
+            return places_service.find_place_by_name(lat=self.user_lat, lon=self.user_lon, **args)
         if intent == "save_object":
             return memory_service.save_object(self.storage, **args)
         if intent == "find_saved_object":
@@ -134,4 +173,6 @@ class NamanaAssistant:
             return care_service.set_emergency_contact(self.storage, **args)
         if intent == "read_document_aloud":
             return document_service.summarize_for_speech(**args)
+        if intent == "suggest_recipe":
+            return recipe_service.suggest_recipe(**args)
         return {"status": "error", "message": f"Unknown tool: {intent}"}
