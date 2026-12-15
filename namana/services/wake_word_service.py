@@ -1,7 +1,8 @@
-"""Background wake-word listener service for Namana."""
+"""Background wake-word listener service for Namana (using sounddevice)."""
 
 from __future__ import annotations
 
+import io
 import threading
 import time
 from typing import Callable
@@ -40,39 +41,53 @@ class WakeWordListener:
 
     def _listen_loop(self) -> None:
         try:
-            import speech_recognition as sr  # type: ignore
-        except ImportError:
-            self.on_response("SpeechRecognition is not installed; background listener stopped.")
+            import numpy as np  # type: ignore
+            import sounddevice as sd  # type: ignore
+            from scipy.io.wavfile import write as wav_write  # type: ignore
+        except ImportError as exc:
+            self.on_response(f"Missing audio dependency: {exc}")
             return
 
-        recognizer = sr.Recognizer()
-        try:
-            mic = sr.Microphone()
-        except Exception as exc:
-            self.on_response(f"No microphone available for background listener: {exc}")
-            return
+        sample_rate = 16000
+        chunk_seconds = 4
+        self.on_response("Listening...")
 
-        with mic as source:
-            recognizer.adjust_for_ambient_noise(source, duration=0.5)
-            while not self._stop_event.is_set():
-                try:
-                    audio = recognizer.listen(source, timeout=3, phrase_time_limit=5)
-                    text = transcribe_audio_bytes(audio.get_wav_data())
-                    if text:
-                        print(f"Heard: {text}")
-                    lowered = text.lower() if text else ""
-                    wake_aliases = ("namana", "nominal", "nomana", "na mana", "nanana")
-                    is_wake = any(alias in lowered for alias in wake_aliases)
-                    is_awake = time.time() < self._awake_until or self.assistant.pending_action is not None
+        while not self._stop_event.is_set():
+            try:
+                recording = sd.rec(
+                    int(chunk_seconds * sample_rate),
+                    samplerate=sample_rate,
+                    channels=1,
+                    dtype="int16",
+                )
+                sd.wait()
 
-                    if is_wake or is_awake:
-                        normalized = text
-                        for alias in wake_aliases:
-                            if alias in lowered and alias != "namana":
-                                normalized = lowered.replace(alias, "namana")
-                                break
-                        reply = self.assistant.handle_message(normalized)
-                        self._awake_until = time.time() + 20.0
-                        self.on_response(reply.text)
-                except Exception:
+                # Skip silent chunks
+                if np.abs(recording).mean() < 5:
                     continue
+
+                buf = io.BytesIO()
+                wav_write(buf, sample_rate, recording)
+                lang = os.getenv("NAMANA_LANG", "en-US")
+                text = transcribe_audio_bytes(buf.getvalue(), language=lang)
+                if not text:
+                    continue
+
+                print(f"Heard: {text}")
+                lowered = text.lower()
+                wake_aliases = ("namana", "naman", "namane", "nominal", "nomana", "na mana", "nanana")
+                is_wake = any(alias in lowered for alias in wake_aliases)
+                is_awake = time.time() < self._awake_until or self.assistant.pending_action is not None
+
+                if is_wake or is_awake:
+                    normalized = text
+                    for alias in wake_aliases:
+                        if alias in lowered and alias != "namana":
+                            normalized = lowered.replace(alias, "namana")
+                            break
+                    reply = self.assistant.handle_message(normalized)
+                    self._awake_until = time.time() + 20.0
+                    self.on_response(reply.text)
+            except Exception as exc:
+                print(f"[Listener error] {exc}")
+                continue
