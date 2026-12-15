@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import threading
 import time
 from typing import Callable
@@ -86,7 +87,7 @@ class WakeWordListener:
                             normalized = lowered.replace(alias, "namana")
                             break
                     reply = self.assistant.handle_message(normalized)
-                    self._awake_until = time.time() + 20.0
+                    self._awake_until = time.time() + 60.0
                     self.on_response(reply.text)
             except Exception as exc:
                 print(f"[Listener error] {exc}")

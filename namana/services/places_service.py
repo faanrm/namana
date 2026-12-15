@@ -71,7 +71,12 @@ def find_nearby_places(
     query = f"[out:json][timeout:10];nwr{osm_filter}(around:{radius_m},{lat},{lon});out center 10;"
     data = urllib.parse.urlencode({"data": query}).encode("utf-8")
     try:
-        req = urllib.request.Request("https://overpass-api.de/api/interpreter", data=data, method="POST")
+        req = urllib.request.Request(
+            "https://overpass-api.de/api/interpreter",
+            data=data,
+            headers={"User-Agent": "NamanaAssistant/1.0"},
+            method="POST",
+        )
         with urllib.request.urlopen(req, timeout=10) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
 
@@ -104,6 +109,14 @@ def find_nearby_places(
             "data": places[:5],
         }
     except Exception as exc:
+        places = _search_nominatim(cat, lat, lon)
+        if places:
+            formatted = "; ".join(f"{p['name']} ({p['distance_m']} m)" for p in places[:5])
+            return {
+                "status": "ok",
+                "message": f"Nearby {cat} from your position: {formatted}.",
+                "data": places[:5],
+            }
         return {
             "status": "error",
             "message": f"Could not query nearby {cat} for your position: {exc}",
